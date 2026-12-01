@@ -39,7 +39,7 @@ Los últimos días de cada mes no se factura, y la app debe avisarlo esos días.
   - llave primaria: (notice_id, day, kind)
   - es lo que garantiza que cada notificación salga una sola vez
 
-**Funciones.** Todas con `security definer` y `set search_path = public`.
+**Funciones.** Todas con `set search_path = public`. Las que leen o escriben tablas (`notices_on`, `notice_ack_on`, `notices_today` y `notice_ack`) son `security definer`; `notice_is_on` y `shop_today` no lo necesitan.
 
 - **Internas**, sin permiso para anon:
   - `notice_is_on(last_days, day)`
@@ -70,11 +70,14 @@ Los últimos días de cada mes no se factura, y la app debe avisarlo esos días.
   - sólo si la hora de Matamoros ya pasó `notify_time` y es antes de las 20:00;
   - si el revisor se salta una vuelta, la notificación sale en la siguiente.
 - **Apartado:**
+  - primero se leen los teléfonos; si no se pueden leer, no se aparta nada y se intenta en la siguiente vuelta;
   - `upsert(..., { onConflict: 'notice_id,day,kind', ignoreDuplicates: true }).select()`;
-  - sólo se manda lo que regresó apartado (sin `.select()` no se sabe qué se apartó).
-- **A quién:** a los teléfonos de esa tienda, o de las dos (`reminderTargets` con la lista vacía). Nunca a la otra tienda.
+  - sólo se manda lo que regresó apartado (sin `.select()` no se sabe qué se apartó);
+  - si Expo no la acepta (o no contesta), se borra el apartado y la siguiente vuelta lo vuelve a intentar, siempre antes de las 20:00.
+  - `pushExpo` manda en tandas de 100 (el máximo de Expo) y dice si alguna no se aceptó.
+- **A quién:** a los teléfonos de esa tienda, o de las dos (`noticeTargets` en `lib/push-targets.ts`). Nunca a la otra tienda.
 - **Textos** (para un aviso con título "NO se factura"):
-  - el día del aviso: **"Hoy: NO se factura"** / *mensaje* (o, sin mensaje, "Hasta el 31 de diciembre");
+  - el día del aviso: **"Hoy: NO se factura"** / *mensaje* (o, sin mensaje, "Hoy y mañana · 30 y 31 de diciembre");
   - un día antes: **"Mañana: NO se factura"** / "30 y 31 de diciembre. *mensaje*".
 
 ## Panel — sección "Avisos" (`/avisos`)
@@ -109,12 +112,15 @@ Los últimos días de cada mes no se factura, y la app debe avisarlo esos días.
   - `datesLabel`: "30 y 31 de diciembre".
   - Los cálculos parten del `today` que regresa el servidor, no de la fecha del teléfono.
 - `lib/noticesApi.ts`:
-  - `loadNotices(employeeId)`: si falla regresa null, y se queda lo de antes;
+  - `loadNotices(employeeId)`: si falla regresa null, y se queda lo de antes, pero nunca una franja de un día anterior (el reloj del teléfono sólo dice si lo guardado ya es viejo; no calcula fechas);
   - `ackNotice(noticeId, employeeId)`.
 - `components/NoticeBanner.tsx`, arriba de Inicio, debajo del saludo:
   - **sin Enterado:** tarjeta roja grande con el título, `rangeLine · datesLabel`, el mensaje y el botón **"Enterado"** (≥ 44 px de alto);
   - **con Enterado:** renglón gris compacto, "NO se factura · Enterado ✓", que sigue ahí todo el día;
-  - al picar Enterado, el botón muestra que está guardando y la franja se pliega en cuanto se guarda; si falla, sigue abierta y dice "No se pudo guardar. Intenta de nuevo.".
+  - al picar Enterado, el botón muestra que está guardando y la franja se pliega en cuanto se guarda; si falla, sigue abierta y dice "No se pudo guardar. Intenta de nuevo.";
+  - si no contesta en 15 s se da por no guardado (el botón no se queda girando);
+  - una recarga que salió antes de picar no vuelve a poner la franja roja (los Enterado ya guardados en este teléfono ganan, por día);
+  - si el servidor dice que no ("Este aviso ya no es para hoy."), se muestra su mensaje y la pantalla se recarga.
 - Se carga dentro de `loadData` de Inicio, junto con lo demás, y se vuelve a cargar al regresar a la pestaña.
 - **Teléfonos sin la versión nueva:** no ven la franja, pero sí reciben las notificaciones, porque salen del servidor.
 
@@ -141,6 +147,7 @@ Los últimos días de cada mes no se factura, y la app debe avisarlo esos días.
 - **Teléfono:**
   - jest de `rangeLine` y `datesLabel`;
   - export web + Playwright con la base simulada y las escrituras bloqueadas: la franja sale, Enterado la pliega y el error la regresa.
+- **Revisor (jest, `notices-server.test.ts`):** sólo manda lo apartado, nada si falla el apartado o la lectura de teléfonos, suelta el apartado si Expo no la acepta, y la tienda correcta.
 - **Panel en local con el token:**
   - sin el SQL se ve el mensaje "Falta correr el SQL 016";
   - después del SQL, sólo lectura: no se guarda nada desde las pruebas, porque la base es la de producción.

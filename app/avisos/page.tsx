@@ -30,7 +30,8 @@ function nextLine(n: ScheduledNotice, today: string): string {
 export default function AvisosPage() {
   const { current: company, companies } = useCompany();
   const [data, setData] = useState<{ missingSql: boolean; today: string; own: string | null; notices: ScheduledNotice[]; acks: NoticeAckRow[]; employees: NoticeEmployee[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);            // no se pudo leer (se quita al volver a leer)
+  const [actionError, setActionError] = useState<string | null>(null); // no se pudo pausar/eliminar (se queda hasta el siguiente intento)
   const [form, setForm] = useState<{ id: string | null; draft: Draft } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -52,6 +53,13 @@ export default function AvisosPage() {
     const t = setInterval(load, LIVE_MS);
     return () => clearInterval(t);
   }, [liveCount, load]);
+
+  // Al volver a la pestaña (p. ej. el panel se quedó abierto desde ayer) se vuelve a leer: así aparece el "Hoy".
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [load]);
 
   const storeName = (id: string | null) => id === null ? 'Las dos tiendas' : (companies.find(c => c.id === id)?.name ?? 'Tienda');
 
@@ -81,10 +89,11 @@ export default function AvisosPage() {
 
   async function run(id: string, fn: () => Promise<Result>) {
     setBusy(id);
-    setError(null);
+    setActionError(null);
     const r = await fn();
-    if (!r.ok) setError(r.error);
     await load();
+    // Después de leer, para que la lectura no lo borre.
+    if (!r.ok) setActionError(`No se pudo: ${r.error}`);
     setBusy(null);
     setConfirmId(null);
   }
@@ -109,7 +118,8 @@ export default function AvisosPage() {
         </header>
 
         <div className={s.content}>
-          {error && <div className={s.error}>{error}</div>}
+          {error && <div className={s.error} role="alert">{error}</div>}
+          {actionError && <div className={s.error} role="alert">{actionError}</div>}
 
           {data?.missingSql && (
             <section className={`${s.card} ${v.missing}`}>
@@ -173,7 +183,7 @@ export default function AvisosPage() {
                 </div>
               )}
 
-              {formError && <div className={s.error}>{formError}</div>}
+              {formError && <div className={s.error} role="alert">{formError}</div>}
               <div className={v.actions}>
                 <button type="button" className={`${u.btn} ${u.dark}`} disabled={busy === 'form'} onClick={save}>{busy === 'form' ? 'Guardando…' : 'Guardar'}</button>
                 <button type="button" className={u.btn} onClick={() => setForm(null)}>Cancelar</button>
@@ -207,7 +217,7 @@ export default function AvisosPage() {
                         <div className={v.btns}>
                           <button type="button" className={u.btn} onClick={() => openEdit(n)}>Editar</button>
                           <button type="button" className={u.btn} disabled={busy === n.id} onClick={() => run(n.id, () => setNoticeActive(n.id, !n.is_active))}>
-                            {busy === n.id ? '…' : n.is_active ? 'Pausar' : 'Reanudar'}
+                            {busy === n.id ? 'Guardando…' : n.is_active ? 'Pausar' : 'Reanudar'}
                           </button>
                           <button type="button" className={`${u.btn} ${u.danger}`} onClick={() => setConfirmId(n.id)}>Eliminar</button>
                         </div>

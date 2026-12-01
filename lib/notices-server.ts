@@ -12,6 +12,11 @@ export async function runNoticeTick(db: SupabaseClient, now = new Date()): Promi
   const due = duePushes((data ?? []) as ScheduledNotice[], now);
   if (!due.length) return [];
 
+  // Los teléfonos ANTES de apartar: si no se pueden leer, no se aparta nada y se intenta en la siguiente vuelta.
+  const devs = await db.from('device_tokens').select('*');
+  if (devs.error) return [`avisos: teléfonos: ${devs.error.message}`];
+  const devices = (devs.data ?? []) as DeviceRow[];
+
   // Apartar: sólo regresa lo que se insertó en ESTA vuelta (ON CONFLICT DO NOTHING ... RETURNING).
   // Sin .select() no se sabría qué se apartó, y se mandaría cada 5 minutos.
   const claimed = await db.from('scheduled_notice_sends')
@@ -22,13 +27,21 @@ export async function runNoticeTick(db: SupabaseClient, now = new Date()): Promi
   const toSend = due.filter(d => mine.has(`${d.notice.id}|${d.kind}`));
   if (!toSend.length) return [];
 
-  const { data: devices } = await db.from('device_tokens').select('*');
   const sent = await Promise.allSettled(toSend.map(async d => {
-    const tokens = noticeTargets(d.notice.company_id, (devices ?? []) as DeviceRow[]);
+    const tokens = noticeTargets(d.notice.company_id, devices);
     const { title, body } = pushText(d.notice, d.kind, d.day);
-    await pushExpo(tokens, title, body);
+    if (!(await pushExpo(tokens, title, body))) throw new Error('Expo no la aceptó');
     return `aviso → ${title} (${d.kind === 'day_before' ? 'un día antes' : 'el día'}, ${tokens.length} tel.)`;
   }));
-  return sent.map((s, i) => s.status === 'fulfilled' ? s.value
-    : `aviso → ${toSend[i].notice.title}: error ${s.reason instanceof Error ? s.reason.message : String(s.reason)}`);
+
+  // Si no salió, se suelta el apartado: la siguiente vuelta lo vuelve a intentar (siempre antes de las 20:00).
+  const log: string[] = [];
+  for (const [i, s] of sent.entries()) {
+    if (s.status === 'fulfilled') { log.push(s.value); continue; }
+    const d = toSend[i];
+    const free = await db.from('scheduled_notice_sends').delete().eq('notice_id', d.notice.id).eq('day', d.day).eq('kind', d.kind);
+    const why = s.reason instanceof Error ? s.reason.message : String(s.reason);
+    log.push(`aviso → ${d.notice.title}: error ${why}${free.error ? ' (y no se pudo soltar: no se reintenta)' : ' (se reintenta en 5 min)'}`);
+  }
+  return log;
 }

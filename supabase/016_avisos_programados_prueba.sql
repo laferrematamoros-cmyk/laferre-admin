@@ -92,6 +92,9 @@ begin
                                and has_function_privilege('anon', 'public.notice_ack(uuid, uuid)', 'execute')
                                and not has_function_privilege('anon', 'public.notices_on(uuid, date)', 'execute')
                                and not has_function_privilege('anon', 'public.notice_ack_on(uuid, uuid, date)', 'execute')
+                               and not has_function_privilege('anon', 'public.notice_is_on(int, date)', 'execute')
+                               and not has_function_privilege('anon', 'public.shop_today()', 'execute')
+                               and not has_function_privilege('authenticated', 'public.notices_on(uuid, date)', 'execute')
                               then 'OK    ' else 'FALLA ' end || '16 el teléfono sólo usa notices_today y notice_ack';
 
   -- 17. La versión de "hoy" responde (sin importar si hoy toca)

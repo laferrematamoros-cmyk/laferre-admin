@@ -21,7 +21,8 @@ const noLoad = (error: string): NoticesLoad => ({ ok: false, error });
 
 /** ¿El error es porque todavía no se corrió el SQL 016 (la tabla no existe)? */
 function isMissingTable(e: { code?: string; message?: string }): boolean {
-  return e.code === '42P01' || e.code === 'PGRST205' || /scheduled_notice/.test(e.message ?? '');
+  // Sólo los códigos de "no existe la tabla": un "permission denied" o una columna mal escrita no es falta del SQL.
+  return e.code === '42P01' || e.code === 'PGRST205';
 }
 
 /** Los avisos que se ven con esa tienda escogida, el "Enterado" de hoy y la gente que debería verlos. */
