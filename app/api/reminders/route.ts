@@ -7,6 +7,7 @@ import { pushExpo } from '@/lib/expo-push';
 import { runInventoryTick } from '@/lib/inventory-server';
 import { runChecklistNotices } from '@/lib/checklist-notices';
 import { runTrainingTick } from '@/lib/capacitaciones/server';
+import { runNoticeTick } from '@/lib/notices-server';
 
 // Cron runs every 5 minutes via cron-job.org
 // Notification rules per activity (if not completed):
@@ -76,7 +77,12 @@ export async function GET(req: Request) {
   try { trainings = await runTrainingTick(supabase, new Date()); }
   catch (e) { trainings = [`capacitaciones error: ${(e as Error).message}`]; }
 
-  if (nowMin > END_OF_DAY) return NextResponse.json({ ok: true, sent: [], inventory, checklist, trainings, reason: 'fuera de jornada' });
+  // Avisos programados (supabase/016, p. ej. 'NO se factura' a fin de mes): un día antes y el día. Si falla, no tumba lo demás.
+  let notices: string[] = [];
+  try { notices = await runNoticeTick(supabase, new Date()); }
+  catch (e) { notices = [`avisos error: ${(e as Error).message}`]; }
+
+  if (nowMin > END_OF_DAY) return NextResponse.json({ ok: true, sent: [], inventory, checklist, trainings, notices, reason: 'fuera de jornada' });
 
   const [{ data: acts }, { data: comps }, { data: devices }, { data: emps }] = await Promise.all([
     supabase.from('activities').select('*').eq('is_active', true),
@@ -90,7 +96,7 @@ export async function GET(req: Request) {
   const withToken  = (emps ?? []) as EmployeeTokenRow[];
   const sent: string[] = [];
 
-  if (allDevices.length === 0 && withToken.length === 0) return NextResponse.json({ ok: true, sent: [], inventory, checklist, trainings, reason: 'no devices registered' });
+  if (allDevices.length === 0 && withToken.length === 0) return NextResponse.json({ ok: true, sent: [], inventory, checklist, trainings, notices, reason: 'no devices registered' });
 
   // Listas con firma (supabase/010): avisar sólo a quien está de turno y no avisar lo ya entregado.
   // Si la base no tiene la 010, la consulta falla y todo sigue como antes.
@@ -167,5 +173,5 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, sent, inventory, checklist, trainings, nowMin, todayStr });
+  return NextResponse.json({ ok: true, sent, inventory, checklist, trainings, notices, nowMin, todayStr });
 }

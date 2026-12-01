@@ -1,4 +1,4 @@
-import { reminderTargets, personTargets, type DeviceRow, type EmployeeTokenRow } from '../push-targets';
+import { reminderTargets, personTargets, noticeTargets, type DeviceRow, type EmployeeTokenRow } from '../push-targets';
 
 const LF = 'a6798a18-9565-4f2b-929a-0c6771e7ef54';
 const BFM = '22604654-8a66-4a30-9a20-ab48d7a9c794';
@@ -67,5 +67,15 @@ describe('personTargets (la persona de turno de una lista)', () => {
   });
   it('sin empresa, nada', () => {
     expect(personTargets(null, 'eddie', devs, emps)).toEqual([]);
+  });
+});
+
+describe('noticeTargets (avisos programados, supabase/016)', () => {
+  it('aviso de una tienda: sólo sus teléfonos', () => {
+    expect(noticeTargets(LF, devices).sort()).toEqual(['lf-caja', 'lf-laura']);
+    expect(noticeTargets(BFM, devices).sort()).toEqual(['bfm-1', 'bfm-2']);
+  });
+  it('aviso de las dos tiendas: los teléfonos de las dos, sin repetidos ni los que no tienen tienda', () => {
+    expect(noticeTargets(null, [...devices, { token: 'lf-caja', company_id: LF }]).sort()).toEqual(['bfm-1', 'bfm-2', 'lf-caja', 'lf-laura']);
   });
 });

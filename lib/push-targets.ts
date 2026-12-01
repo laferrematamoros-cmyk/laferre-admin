@@ -40,3 +40,14 @@ export function personTargets(companyId: string | null, employeeId: string, devi
   if (own.length) return [...new Set(own)];
   return reminderTargets({ company_id: companyId, assigned_employee_ids: [] }, devices, employees);
 }
+
+/**
+ * Avisos programados (supabase/016): a los teléfonos de la tienda del aviso, o de las dos
+ * si el aviso es de las dos (null). Un teléfono sin tienda nunca recibe. Sin repetidos.
+ */
+export function noticeTargets(companyId: string | null, devices: DeviceRow[]): string[] {
+  const tokens = devices
+    .filter(d => d.token && d.company_id && (companyId === null || d.company_id === companyId))
+    .map(d => d.token as string);
+  return [...new Set(tokens)];
+}
