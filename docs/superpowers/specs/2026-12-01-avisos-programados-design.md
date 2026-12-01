@@ -114,7 +114,7 @@ Los últimos días de cada mes no se factura, y la app debe avisarlo esos días.
 - `components/NoticeBanner.tsx`, arriba de Inicio, debajo del saludo:
   - **sin Enterado:** tarjeta roja grande con el título, `rangeLine · datesLabel`, el mensaje y el botón **"Enterado"** (≥ 44 px de alto);
   - **con Enterado:** renglón gris compacto, "NO se factura · Enterado ✓", que sigue ahí todo el día;
-  - al picar Enterado, se pliega en el momento; si falla, regresa y dice "No se pudo guardar. Intenta de nuevo.".
+  - al picar Enterado, el botón muestra que está guardando y la franja se pliega en cuanto se guarda; si falla, sigue abierta y dice "No se pudo guardar. Intenta de nuevo.".
 - Se carga dentro de `loadData` de Inicio, junto con lo demás, y se vuelve a cargar al regresar a la pestaña.
 - **Teléfonos sin la versión nueva:** no ven la franja, pero sí reciben las notificaciones, porque salen del servidor.
 
