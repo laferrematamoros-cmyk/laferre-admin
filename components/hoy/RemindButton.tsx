@@ -2,17 +2,18 @@
 
 import { useCallback, useRef, useState } from 'react';
 import type { TodayRow } from '@/lib/today';
+import { remindResult, type RemindPhase } from '@/lib/remind-result';
 import { IconBell, IconCheck } from '@/components/panel/icons';
 import h from './hoy.module.css';
 
-type Phase = 'sending' | 'sent' | 'error';
+type Phase = RemindPhase;
 export interface Remind {
   send: (r: TodayRow) => void;
   state: { id: string; phase: Phase; text: string } | null;
 }
 
 /** Manda el recordatorio a las personas asignadas (o a toda la empresa si es general
- *  o nadie tiene su teléfono registrado) y dice a quién le llegó. */
+ *  o nadie tiene su teléfono registrado) y dice a cuántos celulares les llegó. */
 export function useRemind(companyId: string | undefined): Remind {
   const [state, setState] = useState<Remind['state']>(null);
   const busy = useRef(false);
@@ -21,7 +22,7 @@ export function useRemind(companyId: string | undefined): Remind {
     if (!companyId || busy.current) return;
     busy.current = true;
     setState({ id: r.id, phase: 'sending', text: 'Enviando…' });
-    let next: Remind['state'];
+    let next: NonNullable<Remind['state']>;
     try {
       const res = await fetch('/api/push', {
         method: 'POST',
@@ -37,14 +38,14 @@ export function useRemind(companyId: string | undefined): Remind {
         }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) throw new Error(j.error || `HTTP ${res.status}`);
-      next = { id: r.id, phase: 'sent', text: j.target === 'personas' ? `Avisado a ${r.assignee}` : 'Avisado a todos' };
+      next = { id: r.id, ...remindResult(res.ok, j) };
     } catch {
       next = { id: r.id, phase: 'error', text: 'No se pudo avisar' };
     }
     busy.current = false;
     setState(next);
-    setTimeout(() => setState(s => (s && s.id === r.id && s.phase !== 'sending' ? null : s)), 3500);
+    // El error se queda más tiempo: es lo que hay que alcanzar a leer.
+    setTimeout(() => setState(s => (s && s.id === r.id && s.phase !== 'sending' ? null : s)), next.phase === 'error' ? 6000 : 3500);
   }, [companyId]);
 
   return { send, state };

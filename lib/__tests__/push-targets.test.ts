@@ -1,4 +1,4 @@
-import { reminderTargets, personTargets, noticeTargets, type DeviceRow, type EmployeeTokenRow } from '../push-targets';
+import { reminderTargets, assignedTargets, personTargets, noticeTargets, type DeviceRow, type EmployeeTokenRow } from '../push-targets';
 
 const LF = 'a6798a18-9565-4f2b-929a-0c6771e7ef54';
 const BFM = '22604654-8a66-4a30-9a20-ab48d7a9c794';
@@ -46,6 +46,35 @@ describe('reminderTargets', () => {
   it('sin repetidos', () => {
     const dup: DeviceRow[] = [{ token: 'x', company_id: LF }, { token: 'x', company_id: LF }];
     expect(reminderTargets({ company_id: LF, assigned_employee_ids: [] }, dup, [])).toEqual(['x']);
+  });
+
+  // El teléfono a nombre de alguien hoy es el de device_tokens.employee_id (la app lo pone cada vez que
+  // abre); employees.push_token se escribe al escoger el nombre y se puede quedar con el teléfono de otro.
+  it('usa el teléfono registrado a su nombre aunque no tenga push_token', () => {
+    const d: DeviceRow[] = [...devices, { token: 'lf-eddie-tel', company_id: LF, employee_id: 'eddie' }];
+    expect(reminderTargets({ company_id: LF, assigned_employee_ids: ['eddie'] }, d, emps)).toEqual(['lf-eddie-tel']);
+  });
+
+  it('no usa un push_token viejo que hoy es el teléfono de otra persona (EDDIE apuntaba al de LAURA)', () => {
+    const d: DeviceRow[] = [{ token: 'lf-laura', company_id: LF, employee_id: 'laura' }, { token: 'lf-caja', company_id: LF }];
+    const e: EmployeeTokenRow[] = [{ id: 'eddie', company_id: LF, push_token: 'lf-laura' }, { id: 'laura', company_id: LF, push_token: 'lf-laura' }];
+    // EDDIE no tiene teléfono propio → a los de su empresa, como siempre.
+    expect(reminderTargets({ company_id: LF, assigned_employee_ids: ['eddie'] }, d, e).sort()).toEqual(['lf-caja', 'lf-laura']);
+    expect(reminderTargets({ company_id: LF, assigned_employee_ids: ['laura'] }, d, e)).toEqual(['lf-laura']);
+  });
+
+  it('un push_token que no está en device_tokens sí se usa (teléfono que se registró a la antigua)', () => {
+    expect(reminderTargets({ company_id: LF, assigned_employee_ids: ['laura'] }, [{ token: 'lf-caja', company_id: LF }], emps)).toEqual(['lf-laura']);
+  });
+});
+
+describe('assignedTargets (botón Recordar: dice si fue a las personas o a todos)', () => {
+  it('a nombre de alguien con teléfono: personas', () => {
+    expect(assignedTargets(LF, ['laura'], devices, emps)).toEqual({ tokens: ['lf-laura'], target: 'personas' });
+  });
+  it('general o sin teléfono propio: todos los de la empresa', () => {
+    expect(assignedTargets(LF, [], devices, emps).target).toBe('todos');
+    expect(assignedTargets(LF, ['eddie'], devices, emps)).toEqual({ tokens: ['lf-caja', 'lf-laura'], target: 'todos' });
   });
 });
 

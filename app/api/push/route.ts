@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getSession } from '@/lib/auth';
+import { assignedTargets, type DeviceRow, type EmployeeTokenRow } from '@/lib/push-targets';
+import { pushExpoReport, pruneDeadTokens } from '@/lib/expo-push';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,52 +30,34 @@ export async function POST(req: Request) {
   }
   if (!companyId) return NextResponse.json({ ok: false, error: 'falta la empresa' }, { status: 400 });
 
-  // Si vienen empleados, el aviso va sólo a sus teléfonos (la app guarda el token
-  // de cada quien al escoger su nombre). Si ninguno tiene teléfono registrado,
-  // o no vienen empleados (actividad general, Urgente), va a toda la empresa.
+  // Si vienen empleados, el aviso va sólo a SUS teléfonos (lib/push-targets: el registrado a su nombre).
+  // Si ninguno tiene teléfono, o no vienen empleados (actividad general, Urgente), va a toda la empresa.
   const ids = Array.isArray(employeeIds)
     ? employeeIds.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 50)
     : [];
-  let tokens: string[] = [];
-  let target: 'personas' | 'todos' = 'todos';
-  if (ids.length > 0) {
-    const { data: emps, error } = await supabase
-      .from('employees').select('push_token')
-      .eq('company_id', companyId).in('id', ids).not('push_token', 'is', null);
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-    tokens = (emps ?? []).map((e: { push_token: string | null }) => e.push_token).filter((t): t is string => !!t);
-    if (tokens.length > 0) target = 'personas';
-  }
+  const [devs, emps] = await Promise.all([
+    supabase.from('device_tokens').select('token, company_id, employee_id').eq('company_id', companyId),
+    supabase.from('employees').select('id, company_id, push_token').eq('company_id', companyId).not('push_token', 'is', null),
+  ]);
+  const dbError = devs.error ?? emps.error;
+  if (dbError) return NextResponse.json({ ok: false, error: dbError.message }, { status: 500 });
+  const { tokens, target } = assignedTargets(companyId, ids, (devs.data ?? []) as DeviceRow[], (emps.data ?? []) as EmployeeTokenRow[]);
 
-  if (tokens.length === 0) {
-    let q = supabase.from('device_tokens').select('token');
-    if (companyId) q = q.eq('company_id', companyId);
-    const { data: devices, error: dbError } = await q;
-    if (dbError) return NextResponse.json({ ok: false, error: dbError.message }, { status: 500 });
-    tokens = (devices ?? []).map((d: { token: string | null }) => d.token).filter((t): t is string => !!t);
-  }
+  if (tokens.length === 0) return NextResponse.json({ ok: false, error: 'no tokens', target, sent: 0, delivered: 0 });
 
-  if (tokens.length === 0) return NextResponse.json({ ok: false, error: 'no tokens', tokens: [] });
-
-  const messages = tokens.map((to: string) => ({
-    to,
-    title,
-    body,
-    sound: 'default',
-    channelId: 'actividades',
-    priority: 'high',
-  }));
-
-  const res = await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip, deflate',
-    },
-    body: JSON.stringify(messages),
+  // Antes se regresaba ok:true con sólo mandarlo a Expo y el panel decía "Avisado" aunque ningún teléfono
+  // existiera. Ahora se espera lo que contestó Google, y los teléfonos muertos se quitan de la lista.
+  const report = await pushExpoReport(tokens, String(title ?? ''), String(body ?? ''));
+  if (report.dead.length) await pruneDeadTokens(supabase, report.dead).catch(() => {});
+  const reached = report.delivered + report.pending;
+  return NextResponse.json({
+    ok: reached > 0,
+    ...(reached > 0 ? {} : { error: 'ninguno' }),
+    target,
+    sent: report.sent,
+    delivered: report.delivered,
+    pending: report.pending,
+    dead: report.dead.length,
+    failed: report.failed,
   });
-
-  const result = await res.json();
-  return NextResponse.json({ ok: true, tokens: tokens.length, target, result });
 }
