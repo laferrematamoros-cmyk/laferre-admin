@@ -4,7 +4,8 @@ import { verifySession } from '@/lib/auth-session';
 const SESSION_COOKIE = 'lf_admin_session';
 
 // Rutas que el rol 'practicante' puede ver. Todo lo demás lo manda al dashboard.
-const INTERN_ALLOWED = ['/dashboard', '/reportes', '/mis-actividades', '/mis-capacitaciones'];
+// Calendario: sólo ver la semana y abrir la misma ficha que en el Dashboard (sin "Nueva actividad").
+const INTERN_ALLOWED = ['/dashboard', '/calendario', '/reportes', '/mis-actividades', '/mis-capacitaciones'];
 
 export async function middleware(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
@@ -18,7 +19,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // El practicante solo entra a Dashboard y Reportes; cualquier otra ruta → dashboard.
+  // El practicante sólo entra a INTERN_ALLOWED; cualquier otra ruta → dashboard.
   if (payload.role === 'practicante') {
     const path = req.nextUrl.pathname;
     const allowed = INTERN_ALLOWED.some(p => path === p || path.startsWith(p + '/'));

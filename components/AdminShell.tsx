@@ -30,9 +30,10 @@ const NAV = [
   { href: '/ajustes',     label: 'Ajustes',     icon: IconCog },
 ];
 
-// Menú del practicante: Dashboard, Mis actividades, Mis capacitaciones y Reportes.
+// Menú del practicante: Dashboard, Calendario, Mis actividades, Mis capacitaciones y Reportes.
 const INTERN_NAV_ITEMS = [
   { href: '/dashboard',       label: 'Dashboard',               icon: IconHome },
+  { href: '/calendario',      label: 'Calendario',              icon: IconCal },
   { href: '/mis-actividades', label: 'Mis actividades',         icon: IconTask },
   { href: '/mis-capacitaciones', label: 'Mis capacitaciones',   icon: IconCap },
   { href: '/reportes',        label: 'Reportes y estadísticas', icon: IconChart },

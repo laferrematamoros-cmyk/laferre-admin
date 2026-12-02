@@ -8,7 +8,7 @@ import { loadActivities } from '@/lib/load-activities';
 import { useCompany } from '@/lib/company-context';
 import { useSession } from '@/lib/session-context';
 import { currentMonday, toDateStr, weekLabel, type ReportEmployee } from '@/lib/reports';
-import { buildDay, TODAY_STATUSES, type TodayActivity, type TodayCompletion, type TodayRow } from '@/lib/today';
+import { buildDay, TODAY_STATUSES, type TodayActivity, type TodayCompletion, type TodayRow, type TodayStatus } from '@/lib/today';
 import { fetchAllPages } from '@/lib/fetch-all';
 import { TipProvider } from '@/components/panel/ui';
 import { IconPlus } from '@/components/panel/icons';
@@ -33,7 +33,8 @@ interface Loaded {
 }
 
 const REFRESH_MS = 60_000;
-const LEGEND: Record<string, string> = { done: 'Hecha', doneLate: 'Hecha tarde', running: 'En curso', upcoming: 'Por hacer', overdue: 'Atrasada o sin hacer', optional: 'Opcional (no cuenta)' };
+// Record<TodayStatus, …>: si se agrega un estado, tsc avisa que falta su nombre (antes 'signing' salía sin texto).
+const LEGEND: Record<TodayStatus, string> = { done: 'Hecha', doneLate: 'Hecha tarde', running: 'En curso', signing: 'Falta firma', upcoming: 'Por hacer', overdue: 'Atrasada o sin hacer', optional: 'Opcional (no cuenta)' };
 
 function plusDays(d: Date, n: number): Date {
   const x = new Date(d);

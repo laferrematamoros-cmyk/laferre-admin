@@ -15,7 +15,7 @@ export interface CompanyOpt { id: string; name: string; slug: string }
 export const companyLabel = (c: CompanyOpt) => (c.slug === 'bfm' ? 'Bodega Ferretera' : c.name);
 
 export const ROLE: Record<Role, { label: string; sees: string }> = {
-  practicante: { label: 'Practicante', sees: 'Dashboard, Reportes y Mis actividades. No crea ni cambia actividades.' },
+  practicante: { label: 'Practicante', sees: 'Dashboard, Calendario, Reportes, Mis actividades y Mis capacitaciones. No crea ni cambia actividades.' },
   admin: { label: 'Administrador', sees: 'Todo el panel: actividades, equipo, alarmas y estos ajustes.' },
 };
 
